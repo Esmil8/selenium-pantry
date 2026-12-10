@@ -163,6 +163,9 @@ class TasksPage:
             in driver.find_element(By.TAG_NAME, "body").text
         )
 
+    def wait_for_task_count(self, expected):
+        self.wait.until(lambda driver: len(self.task_titles()) == expected)
+
     def wait_for_search_result(self, text, present=True):
         self.wait.until(
             lambda driver: (text in driver.find_element(By.TAG_NAME, "body").text)
@@ -184,6 +187,72 @@ class TasksPage:
         if card is None:
             raise AssertionError(f"No existe la tarea: {title}")
         return card.find_element(By.CSS_SELECTOR, ".status").text.strip()
+
+    def filter_by(self, label):
+        btn = self.wait.until(
+            EC.element_to_be_clickable((By.XPATH, f"//button[contains(@class,'nav-item')][.//span[normalize-space()='{label}']]") )
+        )
+        self.driver.execute_script("arguments[0].click();", btn)
+
+    def wait_for_active_filter(self, label):
+        self.wait.until(
+            EC.presence_of_element_located(
+                (By.XPATH, f"//button[contains(@class,'nav-item') and contains(@class,'nav-item--active')][.//span[normalize-space()='{label}']]")
+            )
+        )
+
+    def open_details(self, title):
+        card = self.find_task_card(title)
+        if card is None:
+            raise AssertionError(f"No existe la tarea: {title}")
+        button = card.find_element(By.CSS_SELECTOR, ".task-open")
+        if button.get_attribute("aria-expanded") != "true":
+            button.click()
+        self.wait.until(lambda d: button.get_attribute("aria-expanded") == "true")
+
+    def add_comment(self, title, text):
+        card = self.find_task_card(title)
+        if card is None:
+            raise AssertionError(f"No existe la tarea: {title}")
+        self.open_details(title)
+        field = card.find_element(By.CSS_SELECTOR, ".comment-form input")
+        self.driver.execute_script(
+            """
+            const field = arguments[0];
+            const value = arguments[1];
+            const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
+            setter.call(field, value);
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+            field.dispatchEvent(new Event('change', { bubbles: true }));
+            """,
+            field,
+            text,
+        )
+        button = card.find_element(By.CSS_SELECTOR, ".comment-form button[type='submit']")
+        self.wait.until(lambda d: button.is_enabled())
+        button.click()
+
+    def wait_for_comment(self, title, text):
+        def has_comment(driver):
+            card = self.find_task_card(title)
+            if card is None:
+                return False
+            return text in card.text
+        self.wait.until(has_comment)
+
+    def wait_for_history(self, title, text):
+        def has_history(driver):
+            card = self.find_task_card(title)
+            if card is None:
+                return False
+            return text in card.text
+        self.wait.until(has_history)
+
+    def export_csv(self):
+        btn = self.driver.find_element(
+            By.XPATH, "//button[normalize-space()='Exportar CSV']"
+        )
+        self.driver.execute_script("arguments[0].scrollIntoView({block:'center'}); arguments[0].click();", btn)
 
     def logout(self):
         self.driver.find_element(
